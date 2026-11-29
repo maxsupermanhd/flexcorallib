@@ -22,7 +22,6 @@ type Application struct {
 }
 
 func NewApplication(name string) *Application {
-	flag.Parse()
 	app := &Application{
 		Name: name,
 		Cfg:  loadAppConfig(),
@@ -55,7 +54,9 @@ func (app Application) WaitForShutdown() {
 }
 
 func loadAppConfig() lac.Conf {
-	cfg, err := lac.FromFileJSON(*flag.String("config", "config.json", "config path"))
+	p := flag.String("config", "config.json", "config path")
+	flag.Parse()
+	cfg, err := lac.FromFileJSON(*p)
 	if errors.Is(err, os.ErrNotExist) {
 		return lac.NewConf()
 	}
