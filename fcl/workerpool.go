@@ -55,13 +55,14 @@ func (wp *WorkerPool) SubmitBackground(task WorkerPoolTask) bool {
 }
 
 func (wp *WorkerPool) SubmitAndWait(task WorkerPoolTask) bool {
-	wp.lock.Lock()
-	defer wp.lock.Unlock()
-	if wp.isClosed {
-		return false
-	}
 	var done sync.WaitGroup
 	done.Add(1)
+	submitted := false
+	wp.lock.Lock()
+	if wp.isClosed {
+		wp.lock.Unlock()
+		return false
+	}
 	select {
 	case wp.tasks <- func() {
 		select {
@@ -73,11 +74,14 @@ func (wp *WorkerPool) SubmitAndWait(task WorkerPoolTask) bool {
 		task(wp.ctx)
 		done.Done()
 	}:
-		done.Wait()
-		return true
+		submitted = true
 	default:
-		return false
 	}
+	wp.lock.Unlock()
+	if submitted {
+		done.Wait()
+	}
+	return submitted
 }
 
 func (wp *WorkerPool) runner() {
@@ -88,8 +92,11 @@ func (wp *WorkerPool) runner() {
 
 func (wp *WorkerPool) Close() {
 	wp.lock.Lock()
-	defer wp.lock.Unlock()
-	wp.isClosed = true
-	close(wp.tasks)
-	wp.ctxCancel()
+	if !wp.isClosed {
+		wp.isClosed = true
+		close(wp.tasks)
+		wp.ctxCancel()
+	}
+	wp.lock.Unlock()
+	wp.wg.Wait()
 }

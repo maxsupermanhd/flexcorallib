@@ -2,6 +2,7 @@ package fclcache
 
 import (
 	"encoding/json"
+	"errors"
 	"os"
 	"path/filepath"
 	"sync"
@@ -26,6 +27,33 @@ func NewSavingMapCache[K comparable, V any](cacheFilePath string, fetchFn func(K
 		FetchFn:       fetchFn,
 		Cache:         map[K]V{},
 	}, nil
+}
+
+// missing cache file is not an error
+func (c *SavingMapCache[K, V]) Load() (err error) {
+	c.Lock.Lock()
+	defer c.Lock.Unlock()
+	b, err := os.ReadFile(c.CacheFilePath)
+	if errors.Is(err, os.ErrNotExist) {
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	m := map[K]V{}
+	if c.UnmarshalFn != nil {
+		m, err = c.UnmarshalFn(b)
+	} else {
+		err = json.Unmarshal(b, &m)
+	}
+	if err != nil {
+		return err
+	}
+	if m == nil {
+		m = map[K]V{}
+	}
+	c.Cache = m
+	return nil
 }
 
 func (c *SavingMapCache[K, V]) SaveNOLOCK() (err error) {
@@ -56,6 +84,8 @@ func (c *SavingMapCache[K, V]) GetNOLOCK(k K) (ret V, err error) {
 	if err != nil {
 		return
 	}
+	c.Cache[k] = ret
+	err = c.SaveNOLOCK()
 	return
 }
 

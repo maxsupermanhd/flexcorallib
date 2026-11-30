@@ -17,6 +17,7 @@ type ValueRefresh[T any] struct {
 	getValueFn      func(context.Context) (T, error)
 	wp              *fcl.WorkerPool
 	refreshing      bool
+	refreshQueued   bool
 	refreshDone     chan struct{}
 }
 
@@ -99,15 +100,20 @@ func (r *ValueRefresh[T]) acquireValue(ctx context.Context) {
 // blocks only if worker pool is disfunctional
 func (r *ValueRefresh[T]) Refresh(ctx context.Context) {
 	r.lock.Lock()
-	if time.Since(r.lastRefresh) < r.refreshInterval || r.refreshing {
-		r.lock.Unlock()
+	defer r.lock.Unlock()
+	if time.Since(r.lastRefresh) < r.refreshInterval || r.refreshing || r.refreshQueued {
 		return
 	}
-	if !r.wp.SubmitBackground(func(ctxWorker context.Context) {
+	r.refreshQueued = r.wp.SubmitBackground(func(ctxWorker context.Context) {
+		r.lock.Lock()
+		defer r.lock.Unlock()
+		r.refreshQueued = false
+		if time.Since(r.lastRefresh) < r.refreshInterval || r.refreshing {
+			return
+		}
 		r.acquireValue(ctxWorker)
-		r.lock.Unlock()
-	}) {
+	})
+	if !r.refreshQueued {
 		r.acquireValue(ctx)
-		r.lock.Unlock()
 	}
 }

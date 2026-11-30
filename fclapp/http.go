@@ -8,6 +8,7 @@ import (
 	"net/http"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/rs/zerolog"
@@ -89,18 +90,18 @@ func (wrl *AsyncWebRequestLogger) LogWebRequest(f http.HandlerFunc) http.Handler
 		go func() {
 			select {
 			case <-handlerDone:
-				log.Info().Msgf("%15s %3d %7s %q %q %q",
-					ip, w2.lastStatus, time.Since(startTime).Round(1*time.Millisecond).String(),
+				wrl.Logger.Info().Msgf("%15s %3d %7s %q %q %q",
+					ip, w2.lastStatus.Load(), time.Since(startTime).Round(1*time.Millisecond).String(),
 					r.URL.RequestURI(), r.UserAgent(), auth)
 				return
 			case <-time.After(500 * time.Millisecond):
-				log.Info().Msgf("%15s %3d %7s %q %q %q",
-					ip, w2.lastStatus, "hit",
+				wrl.Logger.Info().Msgf("%15s %3d %7s %q %q %q",
+					ip, w2.lastStatus.Load(), "hit",
 					r.URL.RequestURI(), r.UserAgent(), auth)
 			}
 			<-handlerDone
-			log.Info().Msgf("%15s %3d %7s %q %q %q",
-				ip, w2.lastStatus, time.Since(startTime).Round(1*time.Millisecond).String(),
+			wrl.Logger.Info().Msgf("%15s %3d %7s %q %q %q",
+				ip, w2.lastStatus.Load(), time.Since(startTime).Round(1*time.Millisecond).String(),
 				r.URL.RequestURI(), r.UserAgent(), auth)
 		}()
 		f(w2, r)
@@ -110,7 +111,7 @@ func (wrl *AsyncWebRequestLogger) LogWebRequest(f http.HandlerFunc) http.Handler
 
 type httpResponseWriterCapturer struct {
 	http.ResponseWriter
-	lastStatus int
+	lastStatus atomic.Int32
 	http.Hijacker
 	calledWrite  bool
 	calledHeader bool
@@ -125,14 +126,14 @@ func (rc *httpResponseWriterCapturer) Unwrap() http.ResponseWriter {
 }
 
 func (rc *httpResponseWriterCapturer) WriteHeader(statusCode int) {
-	rc.lastStatus = statusCode
+	rc.lastStatus.Store(int32(statusCode))
 	rc.calledHeader = true
 	rc.ResponseWriter.WriteHeader(statusCode)
 }
 
 func (rc *httpResponseWriterCapturer) Write(b []byte) (int, error) {
 	if !rc.calledWrite && !rc.calledHeader {
-		rc.lastStatus = 200
+		rc.lastStatus.Store(200)
 		rc.calledWrite = true
 	}
 	return rc.ResponseWriter.Write(b)
