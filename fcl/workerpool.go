@@ -33,27 +33,28 @@ func NewWorkerPool(ctxParent context.Context, numRunners int) *WorkerPool {
 	return ret
 }
 
+// task gets ran when returned true
+// false when no room in queue or closed
 func (wp *WorkerPool) SubmitBackground(task WorkerPoolTask) bool {
 	wp.lock.Lock()
-	defer wp.lock.Unlock()
 	if wp.isClosed {
+		wp.lock.Unlock()
 		return false
 	}
 	select {
 	case wp.tasks <- func() {
-		select {
-		case <-wp.ctx.Done():
-			return
-		default:
-		}
 		task(wp.ctx)
 	}:
+		wp.lock.Unlock()
 		return true
 	default:
+		wp.lock.Unlock()
 		return false
 	}
 }
 
+// task gets ran when returned true
+// false when no room in queue or closed
 func (wp *WorkerPool) SubmitAndWait(task WorkerPoolTask) bool {
 	var done sync.WaitGroup
 	done.Add(1)
@@ -65,12 +66,6 @@ func (wp *WorkerPool) SubmitAndWait(task WorkerPoolTask) bool {
 	}
 	select {
 	case wp.tasks <- func() {
-		select {
-		case <-wp.ctx.Done():
-			done.Done()
-			return
-		default:
-		}
 		task(wp.ctx)
 		done.Done()
 	}:
