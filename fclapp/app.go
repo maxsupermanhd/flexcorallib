@@ -7,6 +7,7 @@ import (
 	"os"
 	"os/signal"
 	"sync"
+	"sync/atomic"
 
 	"github.com/maxsupermanhd/lac/v2"
 	"github.com/rs/zerolog"
@@ -25,6 +26,7 @@ type Application struct {
 	RunningRoutinesLock   sync.Mutex
 	RunningRoutinesNotify chan struct{}
 	RunningRoutines       []string
+	routineCounter        atomic.Int64
 
 	WRL WebRequestLogger
 }
@@ -54,19 +56,26 @@ func NewApplication(name string) *Application {
 func WaitForShutdown() {
 	c := make(chan os.Signal, 1)
 	signal.Notify(c, os.Interrupt)
+	defer signal.Stop(c)
 	<-c
 }
 
 func (app *Application) WaitForShutdown() {
 	c := make(chan os.Signal, 1)
 	signal.Notify(c, os.Interrupt)
+	defer signal.Stop(c)
 	var routinesC chan struct{}
 	app.RunningRoutinesLock.Lock()
 	if app.RunningRoutinesNotify == nil {
 		app.RunningRoutinesNotify = make(chan struct{})
 	}
 	routinesC = app.RunningRoutinesNotify
+	allExited := app.routineCounter.Load() > 0 && len(app.RunningRoutines) == 0
 	app.RunningRoutinesLock.Unlock()
+	if allExited {
+		app.Logger.Info().Msg("all routines exited, shutting down")
+		return
+	}
 	for {
 		select {
 		case <-routinesC:

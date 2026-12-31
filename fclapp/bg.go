@@ -3,15 +3,15 @@ package fclapp
 import (
 	"context"
 	"slices"
+	"strconv"
 	"time"
 )
 
 type AppBackgroundRoutine func(ctx context.Context)
 
 func (app *Application) StartBackgroundRoutine(name string, fn AppBackgroundRoutine) (stop func()) {
-	log := app.Logger.With().Str("name", name).Logger()
-
 	app.RunningRoutinesLock.Lock()
+	name += "-" + strconv.FormatInt(app.routineCounter.Add(1), 10)
 	app.RunningRoutines = append(app.RunningRoutines, name)
 	if app.RunningRoutinesNotify != nil {
 		close(app.RunningRoutinesNotify)
@@ -19,6 +19,7 @@ func (app *Application) StartBackgroundRoutine(name string, fn AppBackgroundRout
 	app.RunningRoutinesNotify = make(chan struct{})
 	app.RunningRoutinesLock.Unlock()
 
+	log := app.Logger.With().Str("name", name).Logger()
 	ctx, ctxCancel := context.WithCancel(context.Background())
 	routineDone := make(chan struct{})
 	log.Info().Msg("background routine starting")

@@ -18,6 +18,9 @@ func NewCachedDictTable[K comparable, V comparable](initial map[K]V, add GenIDFn
 	for k, v := range initial {
 		keys[v] = k
 	}
+	if initial == nil {
+		initial = map[K]V{}
+	}
 	return &GenIDTwoWayMap[K, V]{
 		Values: initial,
 		Keys:   keys,

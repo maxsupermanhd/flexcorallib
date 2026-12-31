@@ -19,8 +19,11 @@ func (app *Application) ListenAndServeHTTPRoutine(handler http.Handler) func(ctx
 	return func(ctx context.Context) {
 		listenAddr := app.Cfg.GetDString("0.0.0.0:40124", "http", "listenAddr")
 		srv := http.Server{
-			Addr:    listenAddr,
-			Handler: handler,
+			Addr:              listenAddr,
+			Handler:           handler,
+			ReadHeaderTimeout: time.Duration(app.Cfg.GetDInt(10, "http", "readHeaderTimeout")) * time.Second,
+			ReadTimeout:       time.Duration(app.Cfg.GetDInt(30, "http", "readTimeout")) * time.Second,
+			WriteTimeout:      time.Duration(app.Cfg.GetDInt(300, "http", "writeTimeout")) * time.Second,
 		}
 
 		wg := &sync.WaitGroup{}
@@ -37,7 +40,10 @@ func (app *Application) ListenAndServeHTTPRoutine(handler http.Handler) func(ctx
 		shutdownCtx, shutdownCtxCancel := context.WithTimeout(context.Background(),
 			time.Duration(app.Cfg.GetDInt(5, "http", "shutdownTimeout"))*time.Second)
 		defer shutdownCtxCancel()
-		srv.Shutdown(shutdownCtx)
+		err := srv.Shutdown(shutdownCtx)
+		if err != nil {
+			log.Err(err).Msg("http server shutdown")
+		}
 	}
 }
 
@@ -104,8 +110,8 @@ func (wrl *AsyncWebRequestLogger) LogWebRequest(f http.HandlerFunc) http.Handler
 				ip, w2.lastStatus.Load(), time.Since(startTime).Round(1*time.Millisecond).String(),
 				r.URL.RequestURI(), r.UserAgent(), auth)
 		}()
+		defer close(handlerDone)
 		f(w2, r)
-		close(handlerDone)
 	}
 }
 

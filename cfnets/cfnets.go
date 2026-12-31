@@ -44,6 +44,7 @@ func (cn *CFNets) add(url string) error {
 	if err != nil {
 		return fmt.Errorf("cf nets %q read %w", url, err)
 	}
+	before := len(cn.Nets)
 	for s := range strings.Lines(string(cfb)) {
 		line := strings.TrimSpace(s)
 		if line == "" {
@@ -54,6 +55,9 @@ func (cn *CFNets) add(url string) error {
 			return fmt.Errorf("cf nets %q: parse %q: %w", url, line, err)
 		}
 		cn.Nets = append(cn.Nets, *n)
+	}
+	if len(cn.Nets) == before {
+		return fmt.Errorf("cf nets %q: empty list", url)
 	}
 	return nil
 }
