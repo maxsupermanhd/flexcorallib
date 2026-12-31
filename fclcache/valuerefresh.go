@@ -2,6 +2,7 @@ package fclcache
 
 import (
 	"context"
+	"fmt"
 	"sync"
 	"time"
 
@@ -74,7 +75,7 @@ func (r *ValueRefresh[T]) LastRefresh() time.Time {
 
 func (r *ValueRefresh[T]) Ready() bool {
 	r.lock.Lock()
-	ret := !r.lastRefresh.IsZero() && time.Since(r.lastRefresh)+1*time.Second < r.refreshInterval
+	ret := !r.lastRefresh.IsZero() && time.Since(r.lastRefresh) < r.refreshInterval
 	r.lock.Unlock()
 	return ret
 }
@@ -85,16 +86,23 @@ func (r *ValueRefresh[T]) acquireValue(ctx context.Context) {
 	r.refreshDone = make(chan struct{})
 	r.lock.Unlock()
 
-	v, verr := r.getValueFn(ctx)
-
-	r.lock.Lock()
-	r.value = v
-	r.valueErr = verr
-	r.lastRefresh = time.Now()
-	r.refreshing = false
-	if r.refreshDone != nil {
-		close(r.refreshDone)
-	}
+	var v T
+	var verr error
+	defer func() {
+		p := recover()
+		if p != nil {
+			verr = fmt.Errorf("getValueFn panic: %v", p)
+		}
+		r.lock.Lock()
+		r.value = v
+		r.valueErr = verr
+		r.lastRefresh = time.Now()
+		r.refreshing = false
+		if r.refreshDone != nil {
+			close(r.refreshDone)
+		}
+	}()
+	v, verr = r.getValueFn(ctx)
 }
 
 // blocks only if worker pool is disfunctional
