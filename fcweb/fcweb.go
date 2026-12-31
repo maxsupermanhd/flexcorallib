@@ -34,6 +34,7 @@ type templComponent interface {
 	Render(ctx context.Context, w io.Writer) error
 }
 
+// templ err gets eaten
 func CompRenderFn(f func(w http.ResponseWriter, r *http.Request) templComponent) func(w http.ResponseWriter, r *http.Request) {
 	return func(w http.ResponseWriter, r *http.Request) {
 		c := f(w, r)
@@ -43,6 +44,7 @@ func CompRenderFn(f func(w http.ResponseWriter, r *http.Request) templComponent)
 	}
 }
 
+// templ err gets eaten
 func CompRender(c templComponent) func(w http.ResponseWriter, r *http.Request) {
 	return func(w http.ResponseWriter, r *http.Request) {
 		c.Render(r.Context(), w)
